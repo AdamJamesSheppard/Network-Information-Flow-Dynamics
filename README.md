@@ -22,3 +22,9 @@ python -m unittest test_graph_diffusion.py
 ```
 
 Other historical models, animations and PDFs are retained. Agent-based, Kalman and neural experiments should be regarded as separate hypotheses, with calibration, held-out evaluation and identifiability checks still required.
+
+## Mathematical textbook introduction
+
+[Read the mathematical introduction (PDF)](docs/Textbook-Introduction.pdf) · [LaTeX source](docs/Textbook-Introduction.tex).
+
+The companion develops the mathematical foundations, worked examples, figures, implementation changes and limitations.
