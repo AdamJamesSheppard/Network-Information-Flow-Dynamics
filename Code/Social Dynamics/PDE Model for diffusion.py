@@ -1,51 +1,42 @@
+"""Diffusion and logistic reaction on an undirected weighted graph."""
 import numpy as np
-import networkx as nx
-import matplotlib.pyplot as plt
-
-# Parameters
-num_nodes = 70
-prob_edge = 0.2
-initial_infected = [0]
-diffusion_coefficient = 0.1
-reaction_rate = 0.1
-steps = 50
-
-# Create a social network
-G = nx.erdos_renyi_graph(num_nodes, prob_edge)
-adj_matrix = nx.to_numpy_array(G)
-
-# Initialize state of nodes (0 = susceptible, 1 = infected)
-state = np.zeros(num_nodes)
-state[initial_infected] = 1
-
-# Reaction term
-def reaction(u):
-    return reaction_rate * u * (1 - u)  # Example logistic growth
-
-# Simulate diffusion
-history = [state.copy()]
-for step in range(steps):
-    laplacian = adj_matrix @ state - state * adj_matrix.sum(axis=1)
-    state += diffusion_coefficient * laplacian + reaction(state)
-    state = np.clip(state, 0, 1)  # Ensure state values remain between 0 and 1
-    history.append(state.copy())
-
-# Visualize diffusion process
-def visualize_diffusion(history, G):
-    pos = nx.spring_layout(G)
-    plt.ion()  # Turn on interactive mode
-    fig, ax = plt.subplots()
-    
-    for step, state in enumerate(history):
-        ax.clear()  # Clear the plot for updating
-        node_colors = ['red' if state[i] > 0.5 else 'blue' for i in range(len(state))]
-        nx.draw(G, pos, node_color=node_colors, with_labels=True, ax=ax)
-        plt.title(f'Step {step}')
-        plt.draw()
-        plt.pause(0.1)
-    
-    plt.ioff()  # Turn off interactive mode
-    plt.show()
-
-# Run visualization
-visualize_diffusion(history, G)
+def simulate(adjacency, initial, steps=100, dt=.05, diffusion=.2, reaction_rate=.1):
+    A=np.asarray(adjacency,dtype=float)
+    u=np.asarray(initial,dtype=float).copy()
+    if u.ndim!=1 or A.shape!=(u.size,u.size) or not u.size:
+        raise ValueError("State and square adjacency must align")
+    if not np.isfinite(A).all() or np.any(A<0) or not np.allclose(A,A.T,rtol=0,atol=1e-12) or np.any(np.diag(A)!=0):
+        raise ValueError("Require finite, symmetric, nonnegative weights and zero diagonal")
+    if not np.isfinite(u).all() or np.any((u<0)|(u>1)):
+        raise ValueError("Initial state must lie in [0,1]")
+    if isinstance(steps,bool) or not isinstance(steps,int) or steps<0:
+        raise ValueError("steps must be a nonnegative integer")
+    if not np.isfinite([dt,diffusion,reaction_rate]).all() or dt<=0 or diffusion<0 or reaction_rate<0:
+        raise ValueError("Invalid timestep or rate")
+    A=(A+A.T)/2
+    degree=A.sum(axis=1)
+    if dt*(diffusion*degree.max()+reaction_rate)>1:
+        raise ValueError("Reduce dt: sufficient bound for a state in [0,1] would be violated")
+    history=[u.copy()]
+    for _ in range(steps):
+        u=u+dt*(diffusion*(A@u-degree*u)+reaction_rate*u*(1-u))
+        history.append(u.copy())
+    return np.asarray(history)
+def main():
+    import matplotlib.pyplot as plt
+    # Two rings joined by a bridge, with fixed node ordering.
+    n=16;A=np.zeros((n,n))
+    for start in (0,8):
+        for i in range(8):
+            a=start+i;b=start+(i+1)%8;A[a,b]=A[b,a]=1
+    A[7,8]=A[8,7]=1
+    u=np.zeros(n);u[0]=1
+    pure=simulate(A,u,steps=300,dt=.1,diffusion=.8,reaction_rate=0)
+    reactive=simulate(A,u,steps=300,dt=.1,diffusion=.8,reaction_rate=.15)
+    fig,axs=plt.subplots(1,2,figsize=(9,4),layout="constrained")
+    for ax,h,title in zip(axs,(pure,reactive),("Diffusion only","Diffusion + logistic reaction")):
+        im=ax.imshow(h.T,origin="lower",aspect="auto",vmin=0,vmax=1,extent=(0,30,-.5,n-.5))
+        ax.set(title=title,xlabel="Time",ylabel="Node index")
+    fig.colorbar(im,ax=axs,label="Node state")
+    fig.savefig("diffusion_example.svg");plt.close(fig)
+if __name__=="__main__":main()
