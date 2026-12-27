@@ -52,7 +52,7 @@
 \emergencystretch=2em
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\color{muted}\textsc{Mathematical study notes}}
+\fancyhead[L]{\small\color{muted}\textsc{Applied mathematics}}
 \fancyhead[R]{\small\color{muted}\shorttitle}
 \fancyfoot[L]{\small\color{muted} Repository companion}
 \fancyfoot[R]{\small\color{muted}\thepage}
@@ -62,19 +62,31 @@
 \newcommand{\shorttitle}{Graph dynamics}
 \hypersetup{pdftitle={Dynamics of information on networks},pdfauthor={Adam James Sheppard}}
 
+\setcounter{tocdepth}{1}
+\makeatletter
+\renewcommand*\l@section{\@dottedtocline{1}{0em}{3.25em}}
+\makeatother
+\widowpenalty=8000
+\clubpenalty=8000
+\usepackage{listings}
+\lstset{basicstyle=\footnotesize\ttfamily,breaklines=true,columns=fullflexible,keepspaces=true,frame=leftline,rulecolor=\color{teal}}
+\newcounter{unit}
+\renewcommand{\thesection}{\arabic{unit}.\arabic{section}}
+\renewcommand{\theHsection}{\arabic{unit}.\arabic{section}}
+\newcommand{\unitstart}[1]{\clearpage\stepcounter{unit}\setcounter{section}{0}\phantomsection\addcontentsline{toc}{part}{\arabic{unit}\quad #1}{\color{teal}\large\bfseries Chapter \arabic{unit}\par}{\color{ink}\LARGE\bfseries #1\par}\medskip}
 \begin{document}
 \thispagestyle{empty}
 \vspace*{10mm}
 {\color{teal}\rule{\linewidth}{2.2pt}}\par
 \vspace{8mm}
-{\large\textsc{\color{muted} Mathematical study notes}}\par
+{\large\textsc{\color{muted} Applied mathematics}}\par
 \vspace{12mm}
-{\fontsize{31}{37}\selectfont\bfseries\color{ink} Dynamics of information on networks\par}
+{\raggedright\hyphenpenalty=10000\fontsize{31}{37}\selectfont\bfseries\color{ink} Dynamics of information on networks\par}
 \vspace{4mm}
 {\Large\color{muted} Diffusion, reaction, conservation and network-dependent time scales\par}
 \vspace{12mm}
 {\large Adam James Sheppard\par}
-{\small Repository companion \quad / \quad December 2026\par}
+{\small Second edition \quad / \quad December 2026\par}
 \vspace{12mm}
 \begin{center}
 \color{ink}\Large
@@ -88,11 +100,12 @@
 {\small\color{muted}\textbf{Repository}\par
 \href{https://github.com/AdamJamesSheppard/Network-Information-Flow-Dynamics}{\texttt{GitHub repository}}\par
 \vspace{2mm}
-This introductory monograph is an educational companion to the code and research record. Analytic examples and previously reported numerical observations are identified separately. No new scientific qualification is implied.}
+Each chapter links to the implementation it discusses. Worked calculations are distinguished from results obtained with the software. The numerical experiments use the assumptions stated in their respective chapters.}
 \par\vspace{5mm}{\color{teal}\rule{\linewidth}{0.8pt}}
 \clearpage
 \tableofcontents
-\clearpage
+\unitstart{Diffusion on graphs}
+\href{https://github.com/AdamJamesSheppard/Network-Information-Flow-Dynamics}{Implementation and project record on GitHub}
 
 \section{The network as a mathematical object}
 Consider a finite undirected weighted graph with nonnegative adjacency entries $A_{ij}=A_{ji}$ and $A_{ii}=0$. Its degree matrix has $D_{ii}=\sum_j A_{ij}=d_i$ and the combinatorial Laplacian is $L=D-A$. A quantity $u_i(t)$ at each vertex can represent a normalised concentration, belief score or prevalence-like state, provided the modelling interpretation is stated. Each edge models a possible interaction; the graph does not establish a causal relationship between people or organisations.
@@ -165,13 +178,524 @@ The total equals one at every time. This is a small reference problem suitable f
 \caption{Exact solution for the two-node diffusion model.}
 \end{figure}
 
-\clearpage
+
 \section{Repository corrections and further research}
 The maintained diffusion example under \path{Code/Social Dynamics} previously received a conservative symmetric graph formulation, a time-step restriction derived from the model, and a visualisation of two connected communities. Two targeted tests were reported passing. The remaining historical scripts involving agent-based dynamics, SIR-type mechanisms, particle methods or filtering have not all been independently validated.
 
 A substantive extension would model information content separately from transmission. For example, a probability distribution over messages at each vertex could evolve with a conservative transport operator and a separate stochastic mutation kernel. Changes in graph connectivity and changes in message meaning then enter through different operators. For measured data, the question is whether those mechanisms can be identified separately from observations. The diffusion example alone cannot answer that question, but it supplies a transparent classical reference model.
 
+
+\section{How much can a single bridge slow diffusion?}
+Take two connected groups of $m$ and $n$ vertices joined by one edge of weight $w$. Assign $1/m$ to each vertex on the left and $-1/n$ to each on the right. The sum is zero. Only the bridge contributes to the Laplacian energy, so
+\[
+ \lambda_2\le\frac{v^{\mathsf T}Lv}{v^{\mathsf T}v}
+ =\frac{w(1/m+1/n)^2}{1/m+1/n}=w(1/m+1/n).
+\]
+Expand $v$ in an orthonormal eigenbasis. Its constant coefficient vanishes and the quotient is a weighted average of remaining eigenvalues. The smallest cannot exceed that average.
+\subsection{Reading the bound}
+For two groups of six with a unit bridge the bound is $1/3$. At unit diffusivity the slowest nonconstant mode takes at least three time units to decay by a factor of $e$. An initial state orthogonal to that mode may mix faster.
+\subsection{A conservation test that misses the failure}
+For two vertices take $\kappa=1$ and step $h=1$. Euler exchanges their values each step. Total mass and the unit interval are preserved exactly. The numerical state oscillates forever from $(1,0)$, whereas the continuous difference is $e^{-2t}$. The discrete difference multiplier is $1-2h$. Strict decay needs $0<h<1$ and preservation of sign needs $h\le1/2$.
+
+
+\section{Practical investigation}
+Run these cells from the root of the linked project. The accompanying \href{https://github.com/AdamJamesSheppard/Network-Information-Flow-Dynamics/blob/main/Tutorial.ipynb}{Jupyter notebook} includes the rendered plot and regression checks.
+
+\subsection{Prediction and initial conditions}
+Start with two vertices and one edge. The sum stays constant under pure diffusion. Subtraction of the two equations shows that the difference decays at twice the diffusion rate.
+
+\begin{lstlisting}
+import sys, subprocess, tempfile
+from pathlib import Path
+import numpy as np
+import matplotlib.pyplot as plt
+import runpy
+simulate=runpy.run_path("Code/Social Dynamics/PDE Model for diffusion.py")["simulate"]
+A=[[0,1],[1,0]]
+def path(n,r=0):
+    return simulate(A,[1,0],steps=n,dt=1/n,diffusion=1,reaction_rate=r)
+u=path(20)
+np.testing.assert_allclose(u.sum(axis=1),1)
+print(u[-1])
+\end{lstlisting}
+Recorded output
+\begin{lstlisting}
+[0.56078833 0.43921167]
+\end{lstlisting}
+
+\subsection{Constructing the figure}
+The difference after one Euler step is multiplied by $1-2h$. A coarse step can reverse its sign even though both vertex values remain in the unit interval.
+
+\begin{lstlisting}
+fig,ax=plt.subplots(figsize=(8,4),layout="constrained")
+t=np.linspace(0,1,101)
+ax.plot(t,np.exp(-2*t),label="Exact")
+for n in (1,2,5,20):
+    a=path(n)
+    ax.plot(np.linspace(0,1,n+1),a[:,0]-a[:,1],"o-",label=str(n)+" steps")
+ax.set(xlabel="Time",ylabel="Difference")
+ax.legend(fontsize=8)
+ax.grid(alpha=.2)
+plt.show()
+\end{lstlisting}
+
+\subsection{Checking the result}
+Switch on logistic growth and account for the change in the total at each step.
+
+\begin{lstlisting}
+v=path(20,.5)
+growth=.5/20*(v[:-1]*(1-v[:-1])).sum(axis=1)
+np.testing.assert_allclose(np.diff(v.sum(axis=1)),growth,atol=1e-14)
+print(v[-1].sum(),1+growth.sum())
+\end{lstlisting}
+Recorded output
+\begin{lstlisting}
+1.1834213264953908 1.183421326495391
+\end{lstlisting}
+
+At the first step both reaction terms vanish because the values are zero and one. Diffusion then creates intermediate values, allowing growth at the next step.
+\unitstart{Conservative fluxes}
+\href{https://github.com/AdamJamesSheppard/FPE-DA-Revisited---Training-}{Implementation and project record on GitHub}
+
+\section{From random trajectories to an evolving density}
+Let $X_t$ satisfy the It\^o stochastic differential equation
+\[
+ \dd X_t=b(X_t,t)\dd t+B(X_t,t)\dd W_t,
+\]
+where $W_t$ is standard Brownian motion and $a=BB\trans$. Assume sufficient regularity for existence of the process, integrability of the test quantities and a smooth density $p$. For a smooth compactly supported function $\varphi$, It\^o's formula gives
+\[
+\frac{\dd}{\dd t}\E[\varphi(X_t)]=
+\E\left[b\cdot\nabla\varphi+\tfrac12 a:\nabla^2\varphi\right].
+\]
+If the expectation is written as an integral against $p$ and integration by parts is justified, this identifies the forward equation
+\[
+\partial_t p=-\sum_i\partial_i(b_ip)+
+\tfrac12\sum_{i,j}\partial_i\partial_j(a_{ij}p).
+\]
+With constant $a$ define $D=a/2$, so the equation is $\partial_t p=-\nabla\cdot J$ with flux $J=bp-D\nabla p$. If $a$ depends on position, the diffusion contribution to the flux must instead differentiate $a_{ij}p$; neglecting that dependence changes the problem.
+
+On a bounded domain $\Omega$ with no-flux boundary $J\cdot n=0$, a sufficiently regular solution satisfies
+\[
+\frac{\dd}{\dd t}\int_\Omega p\,\dd x=-\int_{\partial\Omega}J\cdot n\,\dd S=0.
+\]
+The boundary models confinement, and truncating an unbounded physical domain can introduce bias. Positivity and conservation are essential for a probability density; a discretisation needs to address each separately.
+
+\section{The observation update}
+A forecast density $p_k^-$ is the conditional law immediately before an observation $y_k$. If $\ell_k(x)=p(y_k\mid X_k=x)$ is the likelihood, the posterior is
+\[
+ p_k^+(x)=\frac{\ell_k(x)p_k^-(x)}
+ {\int_\Omega\ell_k(s)p_k^-(s)\,\dd s}.
+\]
+The denominator must exist and be strictly positive. For a linear observation $y=Hx+\varepsilon$ with Gaussian noise of positive-definite covariance $R$, $\ell(x)\propto\exp[-(y-Hx)\trans R^{-1}(y-Hx)/2]$. The posterior need not be Gaussian; for nonlinear dynamics a density can gradually acquire multiple modes even from a unimodal initial condition.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xlabel={$x$},ylabel={Relative density / likelihood},xmin=-4,xmax=4,ymin=0,legend style={at={(.01,.99)},anchor=north west}]
+\addplot[teal,thick,domain=-4:4,samples=120]{.5*exp(-(x+1.6)^2/.8)+.5*exp(-(x-1.6)^2/.8)};\addlegendentry{Forecast (scaled)}
+\addplot[ochre,dashed,thick,domain=-4:4,samples=120]{exp(-(x-1.2)^2/1.7)};\addlegendentry{Likelihood (scaled)}
+\addplot[ink,thick,domain=-4:4,samples=120]{(.5*exp(-(x+1.6)^2/.8)+.5*exp(-(x-1.6)^2/.8))*exp(-(x-1.2)^2/1.7)};\addlegendentry{Product before normalisation}
+\end{axis}
+\end{tikzpicture}
+\caption{Analytic illustration of the likelihood reweighting a bimodal forecast. The curves are intentionally shown on a relative scale, before normalisation.}
+\end{figure}
+
+\section{Deriving the fitted face flux}
+Consider one spatial dimension, constant drift $b$ and positive diffusion coefficient $\nu$. Across a face interval of width $h$, assume locally constant flux $J=bp-\nu p'$. Solving $p'-(b/\nu)p=-J/\nu$ gives, for $b\ne0$,
+\[
+p_R=e^w p_L-\frac Jb(e^w-1),\quad w=bh/\nu.
+\]
+Rearranging and taking the continuous limit for $b=0$ yields
+\[
+J=\frac{\nu}{h}\{B(-w)p_L-B(w)p_R\},\qquad
+B(w)=\frac{w}{e^w-1},\quad B(0)=1.
+\]
+The Bernoulli function is positive for real $w$, because numerator and denominator have the same sign. Its expansion near zero is $B(w)=1-w/2+w^2/12+O(w^4)$. Stable numerical evaluation near zero uses the continuous limit or an appropriate series. This fitted-difference flux belongs to the classical family studied by Chang and Cooper \cite{cc}.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xlabel={Cell P\'eclet number $w=bh/\nu$},ylabel={$B(w)$},xmin=-5,xmax=5,ymin=0,legend pos=north east]
+\addplot[teal,thick,domain=-5:-.015,samples=70]{x/(exp(x)-1)};
+\addplot[teal,thick,domain=.015:5,samples=70]{x/(exp(x)-1)};
+\addplot[only marks,mark=*,ink] coordinates {(0,1)};
+\end{axis}
+\end{tikzpicture}
+\caption{Bernoulli weighting. It continuously connects diffusion-dominated and drift-dominated face approximations.}
+\end{figure}
+
+\section{The finite-volume system}
+For a uniform mesh, with cell averages $p_i$, the divergence is approximated by
+\[
+\dot p_i=-\frac{J_{i+1/2}-J_{i-1/2}}h.
+\]
+Internal fluxes cancel pairwise when multiplied by $h$ and summed. Setting external face fluxes to zero gives discrete conservation. On the Cartesian mesh with diagonal diffusion, the same construction is applied in each coordinate direction. Code that stores noise variance $\sigma_i^2$ needs the factor $1/2$ in the physical diffusion coefficient.
+
+For the idealised fitted-flux system $\dot p=Ap$, off-diagonal coefficients are nonnegative and column sums are zero (uniform cell volumes). Hence $A$ is a finite-state forward generator up to the density-to-mass scaling. To see positivity, choose $\gamma\ge\max_i(-A_{ii})$ and use
+\[
+e^{tA}=e^{-\gamma t}\sum_{k=0}^\infty\frac{t^k(A+\gamma I)^k}{k!}.
+\]
+Every term is entrywise nonnegative, and $\ind\trans e^{tA}=\ind\trans$ follows from the column-sum identity. This establishes the property in exact arithmetic for this class of matrices.
+
+Backward Euler uses $(I-h_t A)p^{n+1}=p^n$. The resolvent has the representation
+\[
+(I-h_t A)^{-1}=\int_0^\infty e^{-s}e^{s h_t A}\,\dd s,
+\]
+for $h_t>0$. It therefore preserves nonnegativity and total mass for the generator just described; actual iterative solver tolerances and implementation details still need checking.
+
+\section{Choosing a direct classical solver}
+For a time-independent spatial operator the density propagation is $p(t+h_t)=e^{h_t A}p(t)$. Sparse exponential actions can evaluate this without forming the dense exponential matrix \cite{exp}. For time-dependent drift the chronological evolution operator is generally not a single exponential of the integrated matrix; time stepping or time-ordered approximations are required.
+
+Backward Euler is robust but first-order in time. Higher-order implicit methods, exponential action, and conservative high-order DG discretisations deserve comparison on the same physical equation, boundary conditions, mass and accuracy criteria. A method is better only relative to demonstrated accuracy, cost and relevant constraints, including positivity.
+
+\section{Repository interpretation}
+The existing code represents a Cartesian fitted-flux classical scheme with implicit sparse solution. The earlier update was documentation-only; no solver implementation or trained model was changed. This chapter adds the flux derivation, proof of the generator conditions and a framework for judging alternatives. It does not certify the actual implementation or claim a new benchmark. Verification should include exact solutions such as the Ornstein--Uhlenbeck process, spatial and time refinement, no-flux mass balance, negativity checks and computational cost.
+
+
+\section{What does equilibrium look like on a grid?}
+Set $b(x)=-\gamma x$ and take constant $\nu>0$. Zero current requires $p'/p=-\gamma x/\nu$. Integration gives $p(x)=C\exp(-\gamma x^2/(2\nu))$. On a finite reflecting interval $C$ must normalise the truncated density. The fitted flux vanishes when
+\[
+ p_{i+1}/p_i=B(-w)/B(w)=e^w,\qquad w=-\gamma (x_i+h/2)h/\nu.
+\]
+Because $(x_i+h)^2-x_i^2=2h(x_i+h/2)$, this ratio coincides exactly with the continuous equilibrium sampled at the two centres. Exact agreement of ratios at centres does not imply exact cell averages.
+\subsection{A three-cell calculation}
+Take centres $-1,0,1$ and $\gamma/\nu=2$. The weights are $(e^{-1},1,e^{-1})$. Normalising gives central mass $e/(e+2)$, approximately $0.5761$. Doubling the variance coefficient halves the exponent magnitude. A factor-of-two convention error is therefore visible in the equilibrium shape even when total mass is preserved.
+\subsection{Separating two sources of error}
+First hold the box fixed and refine the grid. Then enlarge the box while holding the spacing fixed. The first comparison addresses spatial error for a particular boundary problem. The second measures sensitivity to truncation. Refining the grid and enlarging the box simultaneously makes the two effects hard to separate.
+
+\unitstart{Weak formulations}
+\href{https://github.com/AdamJamesSheppard/fokker-planck-based-data-assimilation}{Implementation and project record on GitHub}
+
+\section{The weak form}
+Multiply the conservative equation $\partial_t p+\nabla\cdot J=0$ by a test function $v$ and integrate over $\Omega$. For sufficiently regular $J,v$ the divergence theorem gives
+\[
+\int_\Omega v\,\partial_t p\,\dd x
+=\int_\Omega J\cdot\nabla v\,\dd x-\int_{\partial\Omega}vJ\cdot n\,\dd S.
+\]
+With no-flux conditions the boundary term vanishes. For constant diagonal positive diffusion the weak form can be posed with $p,v\in H^1(\Omega)$, subject to the appropriate time regularity. With trial basis $\{\phi_j\}_{j=1}^N$ and $p_h=\sum_j c_j(t)\phi_j$, testing by basis functions yields
+\[
+M\dot c=Kc,\qquad M_{ij}=\int_\Omega\phi_j\phi_i\,\dd x,\quad
+K_{ij}=\int_\Omega(b\phi_j-D\nabla\phi_j)\cdot\nabla\phi_i\,\dd x.
+\]
+For a linearly independent basis, $M$ is symmetric positive definite. If the constant function belongs to the test space, discrete mass conservation follows from testing with $v=1$. Boundary and quadrature choices must be consistent with that argument.
+
+\section{Time discretisation and positivity}
+The theta method is
+\[
+(M-\theta hK)c^{n+1}=(M+(1-\theta)hK)c^n.
+\]
+Backward Euler corresponds to $\theta=1$; Crank--Nicolson corresponds to $\theta=1/2$. For the scalar decay equation $\dot z=-\lambda z$, $\lambda>0$, the amplification factor is $g(z_*)=(1-(1-\theta)z_*)/(1+\theta z_*)$ with $z_*=h\lambda$. For $\theta\ge1/2$, $|g(z_*)|\le1$ for all $z_*\ge0$. However, $g$ can be negative at large $z_*$ for $\theta<1$, so stability does not imply preservation of nonnegative states. For an actual finite-element method positivity also depends on the spatial basis, mesh, mass matrix and limiter.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xlabel={Dimensionless step $h\lambda$},ylabel={Amplification factor},xmin=0,xmax=8,ymin=-1,ymax=1,legend pos=north east]
+\addplot[teal,thick,domain=0:8,samples=80]{1/(1+x)};\addlegendentry{Backward Euler}
+\addplot[ochre,thick,domain=0:8,samples=80]{(1-x/2)/(1+x/2)};\addlegendentry{Crank--Nicolson}
+\addplot[ink,dashed,domain=0:8,samples=80]{exp(-x)};\addlegendentry{Exact decay}
+\end{axis}
+\end{tikzpicture}
+\caption{Scalar stable decay, including the sign change of the Crank--Nicolson amplification factor. This is an analytic example, not a finite-element performance test.}
+\end{figure}
+
+\section{An exact Gaussian benchmark}
+For the scalar Ornstein--Uhlenbeck SDE $\dd X_t=-\gamma X_t\dd t+\sigma\dd W_t$, $\gamma>0$, integrating the linear equation gives
+\[
+X_t=e^{-\gamma t}X_0+\sigma\int_0^t e^{-\gamma(t-s)}\dd W_s.
+\]
+If $X_0$ is independent of the Brownian motion and Gaussian with mean $m_0$ and variance $v_0$, then $X_t$ is Gaussian and
+\[
+ m_t=e^{-\gamma t}m_0,\qquad v_t=e^{-2\gamma t}v_0+
+ \frac{\sigma^2}{2\gamma}(1-e^{-2\gamma t}).
+\]
+These expressions follow from linearity and the It\^o isometry. They offer a known reference on the real line. A truncated domain with no-flux boundaries approximates the unbounded problem only when boundary effects are sufficiently small.
+
+\section{Which density is being approximated?}
+An ensemble of trajectories from a given initial law approximates an unconditional marginal at time $t$. A long stationary trajectory can approximate an occupation law under ergodicity assumptions. In contrast, the assimilation problem asks for a conditional law of the current state given observations. A time histogram from the trajectory is not automatically a sample from that conditional law. The distinction determines both the training target and the relevant numerical evaluation.
+
+\section{The historical code and the direction of improvement}
+The repository contains earlier exploratory FEniCS finite-element material, including \path{Clean_Code_Fenics_FPE.py}. Its scripts and historical results have been preserved. The prior update explained the mathematical context without claiming that every boundary and assembly detail was validated. For a more reliable implementation, compare conservative fitted fluxes, direct exponential propagation where the operator is time-independent, and positivity-preserving DG formulations \cite{cc,liu}. Check the conservation and positivity properties separately and compare under common grids, time intervals, physical parameters and observations. This chapter adds education and a validation plan only; no existing solver was replaced or newly qualified.
+
+
+
+\section{Building a weak form with two elements}
+Consider pure diffusion on $[0,2]$ with unit diffusivity, zero boundary flux and linear hat functions at $0,1,2$. On the first interval the two basis functions are $1-x$ and $x$. Their squared integrals are both $1/3$ and the product integrates to $1/6$. Their derivatives are $-1$ and $1$. Adding the contributions of both intervals gives
+\[
+ M=\tfrac16\begin{pmatrix}2&1&0\\1&4&1\\0&1&2\end{pmatrix},\quad
+ S=\begin{pmatrix}1&-1&0\\-1&2&-1\\0&-1&1\end{pmatrix},\quad M\dot c=-Sc.
+\]
+The middle node receives two contributions. The physical mass is $(1/2,1,1/2)c$, because a boundary hat covers half as much area as an interior hat.
+\subsection{One implicit step by hand}
+Start with $c=(0,1,0)^{\mathsf T}$. Symmetry gives the new coefficients $(a,b,a)$. Mass conservation gives $a+b=1$. The first row of $(M+hS)c^{+}=Mc$ gives $2a+b+6h(a-b)=1$. Therefore $a=6h/(1+12h)$. For $h=1/6$, $a=1/3$ and $b=2/3$. The unweighted sum increased from one to $4/3$. The integrated density remains one.
+\subsection{A useful implementation test}
+Replace the middle basis function by twice itself and halve its coefficient. The represented density is unchanged. A diagnostic based on the raw sum of coefficients will change. Integrating the basis functions in the diagnostic resolves this ambiguity.
+
+\unitstart{Density evolution}
+\href{https://github.com/AdamJamesSheppard/lorenz-training-set}{Implementation and project record on GitHub}
+
+\section{The evolution operator and the Lorenz drift}
+For Lorenz-63 take $b(x,y,z)=(\sigma(y-x),x(\rho-z)-y,xy-\beta z)\trans$. Its divergence is the negative constant $-(\sigma+1+\beta)$. The stochastic density equation additionally contains diffusion; deterministic volume contraction of the drift alone does not imply that a density numerically concentrates into a delta function.
+
+Let $P_{t,s}$ denote the operator mapping a law at time $s$ into a law at $t$ for a specified well-posed Markov process with fixed boundary conditions. It is linear before assimilation and satisfies the composition identity $P_{t,s}P_{s,r}=P_{t,r}$. For autonomous coefficients it can be described by a time-homogeneous semigroup. Observations enter through a nonlinear normalisation operation; forecast and analysis are mathematically distinct.
+
+For a discretisation $M\dot c=Kc$ with time-independent invertible mass matrix, direct propagation is $c(t+h)=\exp(hM^{-1}K)c(t)$. An exponential action can be computed without forming a dense matrix \cite{exp}. It exactly propagates the spatially discrete linear equation in exact arithmetic; it does not remove spatial discretisation error or guarantee that an arbitrary DG matrix preserves positivity.
+
+\section{A discontinuous Galerkin approximation}
+DG uses independent polynomial pieces in cells. Across interior faces a conservative numerical flux transfers probability from one cell to its neighbour. In a weak form, the advective part includes an upwind flux; the diffusion part may use a symmetric interior penalty formulation with consistency terms and a sufficiently large penalty. The implementation documented by this repository uses an upwind/SIPG design and an implicit theta step. These choices differ from the particular semi-implicit Lax--Friedrichs/NIPG configuration studied by Liu et al.\ \cite{liu}; the citation therefore motivates the positivity mechanism, rather than proving the identical method.
+
+The time step for the assembled equation is
+\[
+(M-\theta hK)c^{n+1}=(M+(1-\theta)hK)c^n.
+\]
+Flux cancellation and the constant test function are the basis of a conservation proof, assuming the compatible boundary terms and exact or sufficiently consistent quadrature. A linear solve with imperfect tolerance can introduce numerical residuals; its mass and negativity need to be measured.
+
+\section{Positivity via constrained correction}
+For equal-volume cell averages $w_K$ with a prescribed nonnegative sum $m$, the Euclidean projection onto the simplex solves
+\[
+\min_{x_K\ge0}\tfrac12\sum_K(x_K-w_K)^2,\qquad\sum_Kx_K=m.
+\]
+The strictly convex objective and compact feasible set (for finite positive $m$) give a unique solution. KKT conditions imply $x_K=\max(0,w_K-\lambda)$, where $\lambda$ is chosen to satisfy the mass constraint. For $m=0$ the sole feasible vector is zero. Unequal cell volumes require the appropriate weighted constraint and norm.
+
+For a multilinear tensor-product cell ($Q_1$), nonnegative vertex values imply nonnegative values everywhere because the basis consists of nonnegative weights summing to one. For higher-degree tensor-product polynomials, nonnegative Bernstein coefficients are a sufficient condition under the corresponding basis. Neither the cell-average projection nor checks at a few quadrature points alone prove pointwise nonnegativity of a general high-order polynomial.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xlabel={Illustrative cell index},ylabel={Cell average},ybar,bar width=13pt,ymin=-.2,ymax=.8,xtick={1,2,3},enlarge x limits=.26,legend pos=north east]
+\addplot[fill=ochre!65,draw=ink] coordinates {(1,-.1)(2,.4)(3,.7)};\addlegendentry{Before projection}
+\addplot[fill=teal!70,draw=ink] coordinates {(1,0)(2,.35)(3,.65)};\addlegendentry{After projection}
+\end{axis}
+\end{tikzpicture}
+\caption{Exact three-cell equal-volume example. Both sums equal one; the projection sets $\lambda=0.05$ for the positive active entries.}
+\end{figure}
+
+\section{Validation as a mathematical and computational question}
+Useful classical comparisons include conservative fitted fluxes, DG with a documented limiter, and direct sparse exponential actions for an autonomous spatial generator. The choice must be conditional on the equation, dimension, physical diffusion, mesh resolution, boundary and required tolerance. Compare accuracy against manufactured or analytic references, refinement, mass drift, pointwise positivity, solve cost, and the conditioning of likelihood updates. Neural approximation is unnecessary to define the evolution operator and is not the route explored in this note.
+
+\section{Scope of the repository record}
+The controlling repository record is the existing qualification documentation and numerical-method specification. In that record gates G00--G03 have scoped passes and G04 remains open. This chapter makes no change to that status, produces no new data, performs no new assimilation or training and modifies no experimental configuration. The earlier classical-solver note and the existing monograph remain separate from this short introduction. The purpose is to explain the mathematics and the direct numerical route without asserting that any candidate has already outperformed the others.
+
+
+
+\section{How does a likelihood amplify a forecast error?}
+Take two regions with forecast masses $q$ and $1-q$. Let the first region be $r>0$ times as likely to produce the measurement. Its posterior mass is
+\[
+ F(q)=\frac{rq}{1+(r-1)q},\qquad F'(q)=\frac{r}{(1+(r-1)q)^2}.
+\]
+With $r=100$ and $q=0.01$ the first region receives about half the posterior mass. If a numerical correction has removed that one per cent, its posterior probability remains zero. A mass-conserving solver can therefore make a large analysis error by placing probability in the wrong region.
+\subsection{An integral bound}
+For densities $p,q$ let $0\le\ell\le L$ and $Z_p=\int\ell p$, with both evidences positive. Add and subtract $\ell q/Z_p$ in the difference of analyses. Integration gives
+\[
+ \left\|\ell p/Z_p-\ell q/Z_q\right\|_1
+ \le\frac{L\|p-q\|_1+|Z_p-Z_q|}{Z_p}
+ \le\frac{2L}{Z_p}\|p-q\|_1.
+\]
+The bound becomes loose for small evidence. The two-region calculation shows why uniform accuracy of every possible update cannot be inferred from a single forecast norm.
+\subsection{Designing a comparison}
+Record the mass in the region that the observation favours before limiting, after limiting and after the update. Repeat for a common observation sequence at each mesh resolution. This distinguishes loss of a small mode during propagation from a change introduced by the positivity correction.
+
+\unitstart{Bayesian data fusion}
+\href{https://github.com/AdamJamesSheppard/Data-Fusion}{Implementation and project record on GitHub}
+
+\section{What is being fused?}
+Suppose there is an unknown state $z\in\R^d$ and observations $y_i\in\R^{m_i}$ from several sensors. The fundamental distinction is between uncertainty about the state and uncertainty in an observation conditional on that state. Sensor noise need not have the same distribution as the posterior.
+
+In the simple identity-observation model used in \texttt{gaussian\_fusion.py}, $y_i=z+\varepsilon_i$, with independent Gaussian errors
+\[
+ \varepsilon_i\sim\mathcal N(0,R_i),\qquad R_i=R_i\trans\succ0.
+\]
+Conditional independence gives the product likelihood. It must be justified rather than inferred merely because sensors have different names. Bayes' formula is
+\[
+ p(z\mid y)=\frac{p(z)p(y\mid z)}{\int p(v)p(y\mid v)\dd v}.
+\]
+If a flat improper prior is used, the posterior can nonetheless be proper when the combined likelihood is integrable. In the identity-observation Gaussian case at least one positive-definite covariance suffices.
+
+\section{Precision weighting from first principles}
+Let an optional prior be $\mathcal N(m_0,P_0)$ with $P_0\succ0$. Dropping terms independent of $z$, the negative twice log posterior is
+\begin{align*}
+ \sum_i(y_i-z)\trans R_i^{-1}(y_i-z)
+ +(z-m_0)\trans P_0^{-1}(z-m_0)
+ &=z\trans Jz-2z\trans h+C,\\
+ J&=P_0^{-1}+\sum_iR_i^{-1},\\
+ h&=P_0^{-1}m_0+\sum_i R_i^{-1}y_i .
+\end{align*}
+Complete the square:
+\[
+ z\trans Jz-2z\trans h=(z-J^{-1}h)\trans J(z-J^{-1}h)-h\trans J^{-1}h.
+\]
+Since $J$ is positive definite,
+\[
+ m=J^{-1}h,\qquad P=J^{-1}.
+\]
+This is an exact distributional result under the stated assumptions. Without a proper prior, remove its two information contributions. An inverse appearing in a derivation does not require its explicit formation in a computer program: solve the corresponding systems.
+
+\begin{example}[Two scalar sensors]
+Let $y_1=0$, $y_2=2$, $r_1=1$, $r_2=9$. With a flat prior, $J=10/9$, $h=2/9$, and
+\[
+ m=0.2,\qquad P=0.9.
+\]
+The more precise sensor carries weight $0.9$. With equal variances, the fused mean is their midpoint and its variance is half the single-sensor variance. Counting a sensor twice falsely inflates precision; it creates a stronger likelihood without a new independent measurement.
+\end{example}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xlabel={State $z$},ylabel={Density},domain=-5:7,samples=100,legend pos=north east]
+\addplot[teal,thick]{exp(-x^2/2)/sqrt(2*pi)};\addlegendentry{$\mathcal N(0,1)$}
+\addplot[ochre,thick]{exp(-(x-2)^2/18)/sqrt(18*pi)};\addlegendentry{$\mathcal N(2,9)$}
+\addplot[black,thick,dashed]{exp(-(x-.2)^2/1.8)/sqrt(1.8*pi)};\addlegendentry{Posterior}
+\end{axis}
+\end{tikzpicture}
+\caption{Analytical Gaussian example. The posterior combines two likelihoods and a flat prior, rather than averaging their densities.}
+\end{figure}
+
+\subsection{General observation operators and dependence}
+With $y_i=H_i z+\varepsilon_i$, the terms become
+\[
+ J=P_0^{-1}+\sum_i H_i\trans R_i^{-1}H_i,\qquad
+ h=P_0^{-1}m_0+\sum_i H_i\trans R_i^{-1}y_i.
+\]
+A proper prior ensures $J\succ0$ even if some directions are unobserved. With a flat prior, the stacked observation operator must have full column rank for a proper Gaussian posterior. If errors are correlated, stack the $y_i$ and use the full block covariance $R$; cross-covariances cannot simply be neglected. This generalisation is outside the identity-observation utility's declared interface.
+
+\section{Filtering: the state changes with time}
+The probability model becomes
+\[
+ x_k=F_kx_{k-1}+w_k,\qquad y_k=H_kx_k+v_k,
+\]
+where $w_k\sim\mathcal N(0,Q_k)$ and $v_k\sim\mathcal N(0,R_k)$ are mutually independent and independent of the preceding state. Suppose $x_{k-1}\mid y_{1:k-1}\sim\mathcal N(m_{k-1},P_{k-1})$. The forecast has mean and covariance
+\[
+ m_k^-=F_km_{k-1},\qquad P_k^-=F_kP_{k-1}F_k\trans+Q_k.
+\]
+The innovation is $y_k-H_km_k^-$. Its covariance is $S_k=H_kP_k^-H_k\trans+R_k$. The cross covariance between the forecast state and innovation is $P_k^-H_k\trans$. Conditioning the joint Gaussian gives the Kalman update \cite{kalman,ss}:
+\begin{align}
+ K_k&=P_k^-H_k\trans S_k^{-1},\\
+ m_k&=m_k^-+K_k(y_k-H_km_k^-),\\
+ P_k&=(I-K_kH_k)P_k^-(I-K_kH_k)\trans+K_kR_kK_k\trans.
+\end{align}
+The final expression is the Joseph form. Both terms are positive semidefinite if the forecast and observation covariances are so. It is therefore a useful numerical formulation, though floating-point symmetry and conditioning still require attention.
+
+\section{Nonlinear dynamics and the extended Kalman filter}
+Let $x_k=M_h(x_{k-1})+w_k$, where $M_h$ is a numerical transition. The extended Kalman filter uses the local approximation
+\[
+ M_h(x)\approx M_h(m)+J_h(x-m),\quad J_h=DM_h(m).
+\]
+The covariance forecast is approximated by $J_hPJ_h\trans+Q$. For the Lorenz-96 simulation in the repository, the vector field is
+\[
+ \dot x_i=(x_{i+1}-x_{i-2})x_{i-1}-x_i+F
+\]
+with cyclic indices. The transition is RK4. Differentiating the transition itself by centred differences gives
+\[
+ (J_h)_{\cdot j}\approx
+ \frac{M_h(m+\delta_j e_j)-M_h(m-\delta_j e_j)}{2\delta_j}.
+\]
+The truncation error is locally second order for smooth transitions, but shrinking $\delta_j$ indefinitely increases cancellation error. Using the identity as the transition Jacobian would neglect the nonlinear dynamics.
+
+\begin{center}
+\begin{tikzpicture}[>=Latex,node distance=9mm,b/.style={draw=teal,rounded corners,align=center,fill=teal!5,text width=35mm,minimum height=13mm}]
+\node[b](a){Previous posterior\\$(m,P)$};
+\node[b,right=of a](b){Forecast via $M_h$\\$(m^-,P^-)$};
+\node[b,right=of b](c){Observe and\\condition};
+\draw[->,thick](a)--(b);\draw[->,thick](b)--(c);
+\draw[->,thick](c.south)--++(0,-.7)-| (a.south);
+\node[above=2mm of c,align=center]{$y_k,R$};
+\end{tikzpicture}
+\end{center}
+The EKF is a local Gaussian approximation. Even if the observation noise is Gaussian, nonlinear dynamics can generate a multimodal or non-Gaussian forecast. This distinction explains why a full-density Bayesian method can be scientifically different from Gaussian fusion.
+
+
+\section{The code changes and their interpretation}
+The corrected fusion utility counts each sensor once, validates positive-definite covariances, and handles an explicitly optional prior. The Lorenz-96 filter advances the nonlinear transition, uses its numerical Jacobian and reports measurement and estimate errors separately. The portfolio review also scaled scalar sensor precisions by the smallest standard deviation to avoid unnecessarily large reciprocals; the final variance must still be representable in floating point.
+
+\texttt{plot\_fusion.py} regenerates the Gaussian example and a seeded synthetic filter comparison. The example uses independently generated sensor noise and a chosen model-error covariance. Thirteen earlier unit tests passed for the fusion and filter code, including permutation invariance, analytic posterior checks, Joseph covariance, invalid noise and repeatability.
+
+\subsection{Questions for deeper investigation}
+Derive the posterior variance for two scalar sensors with correlation coefficient $c$ by inverting their $2\times2$ covariance. Compare the resulting information with the independence assumption. Then take a two-mode prior and a Gaussian likelihood and show explicitly that the posterior need not be Gaussian. These exercises expose the assumptions that the simple method requires.
+
+\note{Limitation}{The synthetic example is a software and educational demonstration. It supplies neither a calibrated noise model for real sensors nor a general claim that the EKF is superior to full-density filtering.}
+
+
+\section{When two instruments share an error}
+For variances $a,b$ and covariance $s$ take an unbiased linear estimate $wY_1+(1-w)Y_2$. Its variance is
+\[
+ V(w)=b+2(s-b)w+(a+b-2s)w^2.
+\]
+The quadratic coefficient is the variance of the difference. If positive, completing the square gives
+\[
+ w_*=\frac{b-s}{a+b-2s},\qquad V(w_*)=\frac{ab-s^2}{a+b-2s}.
+\]
+With $a=1,b=4,s=1.5$ the first weight is $1.25$ and the second is $-0.25$. The minimum variance is $0.875$. A negative weight can cancel shared noise. The independent-sensor utility has no input for this covariance.
+\subsection{Does repetition solve the problem?}
+Let $Y_i=x+B+\epsilon_i$ with independent centred errors of variance $v$ and an independent shared offset of variance $\tau^2$. The average has variance $\tau^2+v/n$. Even infinitely many readings leave the offset unresolved.
+\subsection{Worked diagnostic}
+A filter reports innovation variance four. Four innovations are $2,-2,2,-2$. The mean squared standardised innovation is one, exactly the expected marginal scale. Every adjacent standardised product equals $-1$. This suggests checking dependence over a longer run. Four observations alone cannot establish a population pattern.
+
+
+\section{Practical investigation}
+Run these cells from the root of the linked project. The accompanying \href{https://github.com/AdamJamesSheppard/Data-Fusion/blob/main/Tutorial.ipynb}{Jupyter notebook} includes the rendered plot and regression checks.
+
+\subsection{Prediction and initial conditions}
+Two sensors report 0 and 2. Their variances are 1 and 9. Predict the estimate before running this cell. With independent Gaussian errors and a flat prior, minimising $x^2+(x-2)^2/9$ gives $10x=2$.
+
+\begin{lstlisting}
+import sys, subprocess, tempfile
+from pathlib import Path
+import numpy as np
+import matplotlib.pyplot as plt
+from gaussian_fusion import fuse_gaussian_measurements as fuse
+def estimate(v):
+    m,P=fuse([[0.],[2.]],[[[1.]],[[v]]])
+    return m[0],P[0,0]
+print(estimate(9))
+np.testing.assert_allclose(estimate(9),[.2,.9])
+\end{lstlisting}
+Recorded output
+\begin{lstlisting}
+(np.float64(0.19999999999999998), np.float64(0.8999999999999999))
+\end{lstlisting}
+
+\subsection{Constructing the figure}
+What happens as the second measurement becomes less precise? The weight on its reading is $1/(1+v)$. As $v$ tends to infinity the posterior variance approaches one.
+
+\begin{lstlisting}
+fig,ax=plt.subplots(figsize=(8,4),layout="constrained")
+v=np.geomspace(.01,100,101)
+m,p=np.array([estimate(q) for q in v]).T
+ax.semilogx(v,m,label="Estimate")
+ax.semilogx(v,p,label="Variance")
+ax.set(xlabel="Second variance",ylabel="Value")
+ax.legend(fontsize=8)
+ax.grid(alpha=.2)
+plt.show()
+\end{lstlisting}
+
+\subsection{Checking the result}
+How does this change over time? The two-sensor example propagates a state estimate between observations. Compare errors over exactly the same simulated states.
+
+\begin{lstlisting}
+import runpy
+run=runpy.run_path("kalman filter with two sensors.py")["run_experiment"]
+for seed in [42,43,44]:
+    report,truth,raw,filtered=run(seed=seed)
+    print(seed, "fused and filtered RMSE",*[np.sqrt(np.mean((a-truth)**2)) for a in (raw,filtered)])
+\end{lstlisting}
+Recorded output
+\begin{lstlisting}
+42 fused and filtered RMSE 0.9314861017805066 0.22714289904978865
+43 fused and filtered RMSE 0.9602799629206793 0.24361484024810173
+44 fused and filtered RMSE 0.9537613787358565 0.2001952596752127
+\end{lstlisting}
+
+A shared bias would survive averaging. Add one to both readings and use the precision weights to show that the estimate also increases by one. The covariance calculation assumes independence.
+
+\clearpage
 \begin{thebibliography}{99}
 \bibitem{spectral} D. I. Shuman et al. (2013). The emerging field of signal processing on graphs. \emph{IEEE Signal Processing Magazine}, 30(3), 83--98. \href{https://doi.org/10.1109/MSP.2012.2235192}{DOI: 10.1109/MSP.2012.2235192.}
+\bibitem{cc} J. S. Chang and G. Cooper (1970). A practical difference scheme for Fokker--Planck equations. \emph{Journal of Computational Physics}, 6, 1--16. \href{https://doi.org/10.1016/0021-9991(70)90001-X}{DOI: 10.1016/0021-9991(70)90001-X.}
+\bibitem{liu} C. Liu, J. Hu, W. T. Taitano and X. Zhang (2025). An optimization-based positivity-preserving limiter in semi-implicit discontinuous Galerkin schemes solving Fokker--Planck equations. \emph{Computers \& Mathematics with Applications}, 192, 54--71. \href{https://doi.org/10.1016/j.camwa.2025.05.008}{DOI: 10.1016/j.camwa.2025.05.008.}
+\bibitem{exp} SciPy documentation. \emph{Exponential action on a vector or matrix}. \url{https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.expm_multiply.html}.
+\bibitem{kalman} R. E. Kalman (1960). A new approach to linear filtering and prediction problems. \emph{Journal of Basic Engineering}, 82, 35--45. \href{https://doi.org/10.1115/1.3662552}{DOI: 10.1115/1.3662552.}
+\bibitem{ss} S. S\"arkk\"a and L. Svensson (2023). \emph{Bayesian Filtering and Smoothing}, second edition. Cambridge University Press. \href{https://doi.org/10.1017/9781108917407}{DOI: 10.1017/9781108917407.}
+\bibitem{lorenz} E. N. Lorenz (1963). Deterministic nonperiodic flow. \emph{Journal of the Atmospheric Sciences}, 20, 130--141. \href{https://journals.ametsoc.org/view/journals/atsc/20/2/1520-0469_1963_020_0130_dnf_2_0_co_2.xml}{Original article.}
+\bibitem{scipy} SciPy documentation. \emph{solve\_ivp}: adaptive numerical initial-value solvers, including DOP853. \url{https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.solve_ivp.html}.
 \end{thebibliography}
 \end{document}
