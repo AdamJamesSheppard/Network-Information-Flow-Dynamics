@@ -1,0 +1,733 @@
+\documentclass[11pt,reqno]{amsart}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,mathtools,amssymb,microtype}
+\usepackage[margin=1.12in,letterpaper,headheight=14pt]{geometry}
+\usepackage{xcolor}
+\definecolor{ink}{RGB}{17,66,100}
+\usepackage[colorlinks,allcolors=ink,bookmarksnumbered]{hyperref}
+\hypersetup{pdftitle={What happens when we add a vertex?},pdfauthor={Adam James Sheppard}}
+\newtheorem{thm}{Theorem}[section]
+\newtheorem{prop}[thm]{Proposition}
+\newtheorem{lem}[thm]{Lemma}
+\theoremstyle{definition}
+\newtheorem{ex}[thm]{Example}
+\newtheorem{defn}[thm]{Definition}
+\theoremstyle{remark}
+\newtheorem{rem}[thm]{Remark}
+\numberwithin{equation}{section}
+\newcommand{\R}{\mathbb R}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\abs}[1]{\lvert #1\rvert}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\arx}[1]{\href{https://arxiv.org/pdf/#1}{arXiv:#1}}
+\allowdisplaybreaks[2]
+\raggedbottom
+\begin{document}
+\title[What happens when we add a vertex?]{What happens when we add a vertex?\\
+Learning how signals change on a network}
+\author{Adam James Sheppard}
+\date{}
+\begin{abstract}
+Suppose we can observe a signal at every vertex of a network. Can we use
+these observations to predict what happens when we attach a new vertex
+and specify exactly what it transmits? I consider a switched system with
+vector-valued signals, saturation and exponentially decaying memory.
+I separate recovery of the instantaneous dynamics from recovery of a
+transition over a fixed time interval. A pair of linear systems agree on
+the latter for every initial condition and disagree under a constant
+input. I give exact recovery bounds for direct rate measurements and
+quantify the errors introduced by discarding memory and by adding
+responses after saturation. This is a worked application of existing theory.
+\end{abstract}
+\maketitle
+
+\section{What I was trying to do}
+
+In July 2024 I wrote down a fairly general description of how information
+might change as it diffuses through a network \cite{draft}. The example
+I had in mind was a collection of agents passing a signal between them.
+Suppose I know that a signal went from $v_i$ to $v_j$ and then to $v_k$.
+What did $v_j$ actually do to it? I can draw the route quite happily
+without having answered that question.
+
+The idea was to observe the signals going into and coming out of the
+network, learn an operator $\Psi$, and then introduce a new agent $v^*$
+whose signal I know. I wanted to predict what the other agents would
+receive without having to work out how each of them thought.
+
+There is a problem with that last step which I think is easiest to
+illustrate before introducing any graph notation. Suppose a device can
+only display values between $-1$ and $1$. It reads $1$. What will it
+display if I subtract one unit from its input? If the original input
+was $1$, the answer is $0$. If it was $2$, the answer is $1$. I could
+have watched the display for a year and still have exactly the same
+problem.
+
+\begin{ex}[A prediction error with perfect observations]\label{ex:scale}
+Let $S(v)=\max(-1,\min(1,v))$ and consider
+\[
+ \dot x=-x+1,\qquad \dot y=-y+S(ax+u),\qquad x(0)=y(0)=1.
+\]
+For either $a=1$ or $a=2$, the entire trajectory before insertion,
+with $u=0$, is $(1,1)$. Start the clock again at insertion and take
+$u=-1$. We still have $x=1$, but now
+\[
+ y_1(t)=e^{-t},\qquad y_2(t)=1.
+\]
+Indeed the two forcing terms are $S(0)=0$ and $S(1)=1$.
+Any prediction $p$ based on the common record has
+\[
+ \max_{j=1,2}|p-y_j(t)|\ \geq\ \tfrac12(1-e^{-t}).
+\]
+The triangle inequality gives the bound and the midpoint attains it.
+At $t=\log 2$ the least possible worst error is $1/4$.
+\end{ex}
+
+In the original description I had used one symbol for several different
+objects. A map that tells me where the system will be in an hour, a rule
+for its instantaneous rate of change, and a rule for how it accepts an
+additional input are three different things. The question is which of
+these the observations determine. I will come back to the hour between
+observations in Section~\ref{sec:lag}.
+
+\section{One model for the experiment}\label{sec:model}
+
+Let $V=\{1,\ldots,m\}$, $m\geq2$, with $d\geq2$ real signal
+coordinates at each vertex. Write $X=(\R^d)^m=\R^D$, $D=md$. Use
+Euclidean norms, the induced matrix norm unless indicated otherwise,
+and the Euclidean product norm on $X^2$. All spaces have their Borel
+$\sigma$-algebras. Continuous paths carry the topology of uniform
+convergence on compact intervals.
+
+There are finitely many modes. The right-continuous mode $r(t)$ is
+piecewise constant with finitely many switches on each compact interval.
+In mode $r$ let $A_r=(A_{ij,r})$ have real $d$ by $d$ blocks and
+$\norm{A_r}\leq a$. An off-diagonal nonzero block gives an edge
+$j\to i$. Diagonal blocks describe local processing. In particular,
+\[
+ (A_rx)_i=\sum_j A_{ij,r}x_j.
+\]
+The support says where the signal can go. The blocks say what happens
+to it along the way. For instance, the two shears
+\[
+ P=\begin{pmatrix}1&1\\0&1\end{pmatrix},\qquad
+ Q=\begin{pmatrix}1&0\\1&1\end{pmatrix}
+\]
+give $PQe_1=(2,1)^\top$ and $QPe_1=(1,1)^\top$. Reversing their
+order changes the result, even at amplitudes small enough to avoid clipping.
+
+Fix $c_\ell>0$ and set $S(v)_\ell=\clip_{[-c_\ell,c_\ell]}(v_\ell)$.
+Projection onto an interval decreases or preserves distances. Summing
+the squared coordinate inequalities gives $\norm{S(v)-S(w)}\leq
+\norm{v-w}$. Clipping can still destroy information, as in
+Example~\ref{ex:scale}. For the linear comparison use $S=I$.
+
+For $\lambda,\kappa>0$ and $\mu\geq0$ my proposed experiment is
+\begin{equation}\label{eq:sys}
+\begin{aligned}
+ \dot x&=-\lambda x+S(A_{r(t)}x+b(t)+\varepsilon Cu(t))+\mu(z-x),\\
+ \dot z&=\kappa(x-z).
+\end{aligned}
+\end{equation}
+Here $b:[0,\infty)\to X$ and $u:[0,\infty)\to\R^d$ are bounded
+piecewise continuous inputs with right limits. The new source emits $u$.
+The nonzero blocks of the known column $C:\R^d\to X$ specify its
+recipients, with $\norm C\leq1$. Before attachment $\varepsilon=0$.
+Afterwards $\varepsilon\geq0$ is fixed. The old state is continuous
+at attachment, and the old switching schedule is unchanged.
+For prediction I condition on a specified schedule or compare trajectories
+on an interval of known mode. No future mode is inferred from past data.
+
+The unknown local maps are the rows of the first equation, with local
+memory given by the second. The memoryless comparison sets $\mu=0$
+and discards $z$. The initial value $(x_s,z_s)$ is prescribed. Equivalently
+one can initialise $z_s$ from a bounded continuous history $\xi$ ending
+at $x_s$ by integrating $\kappa e^{-\kappa(s-v)}\xi(v)$ over $v\leq s$.
+This integral converges absolutely. There is no spatial boundary condition.
+One-coordinate examples below embed by setting unused coordinates to zero.
+
+\subsection*{Why I changed the semigroup assumption}
+\begin{prop}\label{prop:flow}
+Equation~\eqref{eq:sys} defines a unique global, locally absolutely
+continuous lifted trajectory. Its maps $\Phi_{s,t}$ satisfy
+\[
+ \Phi_{s,s}=I,\qquad \Phi_{v,t}=\Phi_{s,t}\circ\Phi_{v,s}
+ \quad(v\leq s\leq t).
+\]
+For fixed inputs the Lipschitz constant of $\Phi_{s,t}$ is at most
+$e^{L(t-s)}$, where $L^2=(\lambda+\mu+a)^2+\mu^2+2\kappa^2$.
+For finite thresholds the box
+\[
+ K=\{(x,z):\max(\norm{x}_\infty,\norm z_\infty)\leq R_0\},
+ \qquad R_0\geq\max_\ell c_\ell/\lambda,
+\]
+is forward invariant.
+\end{prop}
+\begin{proof}
+For lifted field $F$, the two component differences in norm are
+bounded entrywise by
+\[
+ \begin{pmatrix}\lambda+\mu+a&\mu\\ \kappa&\kappa\end{pmatrix}
+ \binom{\norm{\Delta x}}{\norm{\Delta z}}.
+\]
+The Frobenius norm of this matrix is $L$. The field is measurable in
+time and $F(t,0)$ is locally bounded. On intervals of length $h<1/L$
+the integral equation is a contraction in the uniform norm with factor
+$hL$. Iteration over intervals of this fixed length gives global existence.
+Uniqueness gives composition. Applying the integrating factor estimate
+to the norm of the difference gives continuous dependence.
+
+On $x_\ell=R_0$ the outward derivative is at most
+$-\lambda R_0+c_\ell\leq0$. On $z_\ell=R_0$ it is at most
+$\kappa(R_0-R_0)=0$. The opposite faces have the same bounds.
+More explicitly, for the Euclidean box projection $\Pi$ these inequalities
+give $\langle y-\Pi y,F(t,\Pi y)\rangle\leq0$. Hence the derivative of
+$\norm{y-\Pi y}^2$ is at most $2L\norm{y-\Pi y}^2$ almost everywhere,
+using the coordinatewise squared distances. Initial distance zero persists.
+\end{proof}
+
+No connectivity or invertibility assumption entered the proof. With
+$S=I$, $\mu=0$, $b=0$ and $\lambda=1$, take $A=0$ before time one
+and $A=2I$ afterwards. The visible maps on the two successive unit
+intervals are $e^{-1}I$ and $eI$. Their composition is $I$, whereas
+the square of the first is $e^{-2}I$. Global existence also gives no
+uniform bound for this growing linear solution.
+
+Clipping is Lipschitz even at its corners. Replacing it by arbitrary
+continuous processing loses this guarantee. For instance,
+$\dot x=\sqrt{|x|}$ admits $x=(t-c)_+^2/4$ for every $c\geq0$ from
+zero, where $v_+=\max(v,0)$. Removing the growth restriction can also
+allow finite-time blow-up, as $\dot x=x^2$, $x(0)=1$ gives $1/(1-t)$.
+
+\section{Can I discard the agents' memory?}
+
+Let $\pi(x,z)=x$. I want to know when there is a family $\Psi_{s,t}$
+on the visible signals alone such that
+\begin{equation}\label{eq:project}
+ \pi\Phi_{s,t}=\Psi_{s,t}\pi.
+\end{equation}
+This requires agreement for every admissible initial state at every
+starting time. Agreement along a single recorded trajectory is much weaker.
+
+\begin{prop}[Exact closure]\label{prop:close}
+On a forward invariant product domain, for a field $(f,g)$ with the
+regularity of Proposition~\ref{prop:flow}, \eqref{eq:project} holds if and
+only if at each continuity time
+\[
+ f(t,x,z_1)=f(t,x,z_2)
+\]
+for all admissible $x,z_1,z_2$. In \eqref{eq:sys} on $K$ this is
+equivalent to $\mu=0$.
+\end{prop}
+\begin{proof}
+Start at the two states above the same $x$. Under \eqref{eq:project}
+their future signals agree. Taking right derivatives gives the necessary
+equality. Conversely fix any admissible $z_0$. Every visible trajectory
+solves the same Lipschitz equation $\dot x=f(t,x,z_0)$ almost everywhere.
+Uniqueness gives the desired family. In our model the difference of
+the two rates is $\mu(z_1-z_2)$, which proves the last assertion.
+\end{proof}
+
+This is the projection condition in \cite[Prop.~1]{lump} in elementary
+coordinates. On a restricted set the exact test is that $\pi\Phi_{s,t}$
+be constant on every fibre of $\pi$ in that set. This follows by defining
+the reduced map using any representative. A coupling $H(z-x)$ can,
+for example, discard differences in $\ker H$.
+
+\begin{ex}[Two histories with the same present]\label{ex:hist}
+Set $\lambda=\mu=\kappa=1$ and $A=b=0$, with no new source. Take
+$\xi_\pm(v)=\pm2(1-e^v)$ for $v\leq0$. Both end at zero, but the
+memory integral is $\pm2(1-1/2)=\pm1$. These are prescribed histories,
+with no requirement that they solve the future equation in the past.
+The active coordinate satisfies $\dot x=-2x+z$, $\dot z=x-z$, hence
+$x''+3x'+x=0$. With $r_\pm=(-3\pm\sqrt5)/2$ one obtains
+\[
+ x_\pm(t)=\pm\frac{e^{r_+t}-e^{r_-t}}{\sqrt5}.
+\]
+The initial derivatives are $\pm1$. For every $t>0$ the two signals
+are distinct. The best worst-case prediction from their common present
+is zero and its error is $x_+(t)$, by the same midpoint argument as before.
+\end{ex}
+
+\subsection*{How much does ignoring the history cost?}
+Write $R=\sqrt D R_0$, $M=(\lambda+2\mu)R+\norm c$ and $b_0=a-\lambda$.
+For any real $b$ define
+\[
+ K_b(h)=\int_0^h e^{b(h-v)}\,dv
+ =\begin{cases}(e^{bh}-1)/b,&b\ne0,\\ h,&b=0,\end{cases}
+\]
+\[
+ J_{b,\kappa}(h)=\int_0^h e^{b(h-v)-\kappa v}\,dv
+ =\begin{cases}
+ (e^{bh}-e^{-\kappa h})/(b+\kappa),&b\ne-\kappa,\\
+ he^{-\kappa h},&b=-\kappa.
+ \end{cases}
+\]
+In particular $0\leq J_{b,\kappa}\leq K_b$.
+
+\begin{prop}\label{prop:memory}
+Let $\bar x$ solve the memoryless equation with the same inputs and
+initial signal. For finite thresholds and initial state in $K$,
+\begin{equation}\label{eq:memory}
+ \norm{x(s+h)-\bar x(s+h)}
+ \leq\mu\norm{z_s-x_s}J_{b_0,\kappa}(h)
+ +\frac{\mu M}{\kappa}\bigl(K_{b_0}(h)-J_{b_0,\kappa}(h)\bigr).
+\end{equation}
+\end{prop}
+\begin{proof}
+On $K$, $\norm{\dot x}\leq M$ almost everywhere. Put $w=z-x$. As
+$\dot w=-\kappa w-\dot x$, integration gives
+\[
+ \norm{w(s+v)}\leq e^{-\kappa v}\norm{w(s)}
+       +(M/\kappa)(1-e^{-\kappa v}).
+\]
+Take the scalar product of the signal difference equation with the
+normalised difference when it is nonzero. Non-expansiveness gives
+$E'\leq b_0 E+\mu\norm w$ almost everywhere for $E=\norm{x-\bar x}$.
+At zeros where the norm is differentiable its derivative vanishes.
+Multiply by $e^{-b_0(t-s)}$ and integrate the preceding bound.
+\end{proof}
+
+On $0\leq h\leq T$, $J_{b_0,\kappa}\leq e^{|b_0|T}/\kappa$ and
+$K_{b_0}\leq Te^{|b_0|T}$. The error is therefore $O(\mu/\kappa)$
+for bounded $\mu$ and bounded initial mismatch. Also $\norm w\leq2R$
+gives the alternative bound $2\mu R K_{b_0}(h)$, at most
+$2\mu R/(\lambda-a)$ for all $h$ if $\lambda>a$.
+
+The fast-memory order is attained. In Example~\ref{ex:hist} keep
+$A=b=0$ but allow arbitrary $\lambda,\mu>0$ and $\kappa>0$. Start
+from $(0,1)$. The memoryless prediction is zero and the true signal is
+\[
+ x(t)=\mu\frac{e^{r_+t}-e^{r_-t}}{r_+-r_-},\qquad
+ r_\pm=\frac{-p\pm\sqrt{p^2-4\lambda\kappa}}2,\quad
+ p=\lambda+\mu+\kappa .
+\]
+Indeed $x'(0)=\mu$ and the characteristic polynomial is
+$r^2+pr+\lambda\kappa$. Rationalising yields
+$r_+=-2\lambda\kappa/(p+\sqrt{p^2-4\lambda\kappa})\to-\lambda$,
+while $r_-\to-\infty$ and $(r_+-r_-)/\kappa\to1$. Thus at fixed $t>0$,
+$\kappa x(t)/\mu\to e^{-\lambda t}$. This comparison allows arbitrary
+initial memory. It gives no lower bound for specially prepared histories.
+
+\section{What do the observations determine?}\label{sec:inverse}
+
+I originally suggested using as many input--output pairs as there were
+vertices. I had not specified what counted as an output. To give that
+suggestion a fair test, first allow the observer to measure the rate
+of change of every coordinate directly.
+
+\subsection*{Direct rate measurements}
+Fix one mode, set $\mu=\varepsilon=0$ and take $S=I$. At input $x_j$
+observe $\dot x_j+\lambda x_j-b_j$, where $b_j$ is the known background.
+Writing $X_n=[x_1\ \cdots\ x_n]$ gives
+\begin{equation}\label{eq:reg}
+ Y=AX_n+E .
+\end{equation}
+The input states are exact. Any rate error enters $E$. A trajectory
+sampled at widely spaced times need not supply such data.
+
+\begin{prop}[Number and geometry of measurements]\label{prop:rank}
+An unrestricted block matrix is uniquely determined in the noiseless
+experiment if and only if $\rank X_n=D$. If block row $i$ has a known
+allowed set $N_i$ of unknown input blocks, the condition is full row
+rank of each corresponding restriction $X_{n,i}$. With freely designed
+inputs the minimum count is $\max_i d|N_i|$, equal to $md$ in the dense case.
+\end{prop}
+\begin{proof}
+With full row rank $A=YX_n^\top(X_nX_n^\top)^{-1}$. Otherwise
+$v^\top X_n=0$ for some unit $v$ and $A+uv^\top$ gives the same data
+for every $u$. Apply this argument to each allowed block row separately.
+At least $p=\max_i d|N_i|$ columns are needed. For $p>0$ choose $D$
+distinct reals $t_k$ and $(X_n)_{kj}=t_k^{j-1}$ for $1\leq j\leq p$.
+For any $q\leq p$ rows their first $q$ columns have nonzero Vandermonde
+determinant $\prod_{k<l}(t_l-t_k)$ over the selected indices in order.
+Column scaling by nonzero constants preserves rank. If $p=0$ there is
+nothing to estimate.
+\end{proof}
+
+When $d\geq2$, $m$ arbitrary columns cannot span $\R^{md}$. For $m=d=2$,
+observing $e_1,e_2$ cannot separate $0$ from $e_1e_3^\top$. One of
+these matrices has a cross-vertex edge and the other does not. For
+independent labelled modes the rank test applies separately in each,
+so the minima add when each mode can be probed. An unobserved mode
+can be altered freely. An isolated, unmeasured component gives the same
+obstruction even with arbitrarily long records elsewhere.
+
+\subsection*{The cost of poorly chosen inputs}
+\begin{thm}[Deterministic recovery radius]\label{thm:radius}
+In \eqref{eq:reg} let $\norm A_F\leq B$ and $\norm E_F\leq\delta$.
+Over all Borel estimators the worst-case Frobenius error has infimum
+\[
+ \mathcal R(X_n)=
+ \begin{cases}
+ \min\{B,\delta/\sigma_{\min}(X_n)\},&\rank X_n=D,\\
+ B,&\rank X_n<D.
+ \end{cases}
+\]
+Here $\sigma_{\min}$ is the least of the $D$ row singular values.
+\end{thm}
+\begin{proof}
+The zero estimator gives $B$. For full rank the estimate $YX_n^\dagger$
+has error at most $\norm E_F\norm{X_n^\dagger}=\norm E_F/\sigma_{\min}$.
+For the converse take a unit left singular vector $v$ of least singular
+value, or a unit vector in $\ker X_n^\top$ in the second case. Let $h$
+be the proposed radius and $u$ any unit vector. The two matrices
+$A_\pm=\pm huv^\top$ with $E_\pm=-A_\pm X_n$ obey both bounds and yield
+$Y=0$. Their distance is $2h$, so at least one error is at least $h$.
+\end{proof}
+
+If $\norm{x_j}\leq P$ with $P>0$, then
+$D\sigma_{\min}^2\leq\tr(X_nX_n^\top)\leq nP^2$ for full row rank.
+Consequently accuracy $0<\eta<B$ requires
+\[
+ n\geq \max\{D,D\delta^2/(P^2\eta^2)\}.
+\]
+A design with $X_nX_n^\top=(nP^2/D)I$ attains the corresponding
+radius. Repeating the scaled coordinate basis attains this for multiples
+of $D$. Here $\delta$ bounds the \emph{total} error. With a separate
+adversarial error budget $\delta_0$ per column, repetition need not help.
+For instance the two matrices $\pm huv^\top$ above can be concealed in
+every column when $hP\leq\delta_0$.
+
+\subsection*{Independent noise is a different experiment}
+\begin{prop}\label{prop:normal}
+For fixed full row rank $X_n$, unrestricted $A$, and independent
+$N(0,\sigma^2)$ entries of $E$ with $\sigma>0$,
+\[
+ \inf_{\widehat A}\sup_A\mathbb E_A\norm{\widehat A-A}_F^2
+ =D\sigma^2\tr((X_nX_n^\top)^{-1})
+ \geq\frac{\sigma^2D^3}{nP^2}
+\]
+where the inequality assumes $\norm{x_j}\leq P$.
+\end{prop}
+\begin{proof}
+Use the product Gaussian law and observations with their Borel
+$\sigma$-algebra. Each row of $EX_n^\dagger$ has covariance
+$\sigma^2(X_nX_n^\top)^{-1}$, proving the upper bound. Give the rows
+of $A$ independent $N(0,\tau^2I)$ priors. Completing the square in
+the Gaussian density gives row posterior covariance
+$(\tau^{-2}I+\sigma^{-2}X_nX_n^\top)^{-1}$. The posterior mean minimises
+conditional squared loss by expanding the square. The supremum risk
+dominates the integrated risk, hence also the sum of the posterior
+covariance traces. Let $\tau\to\infty$ in the finite eigenvalue sum
+to obtain equality. Finally $(\sum l_j)(\sum 1/l_j)\geq D^2$ for the
+positive eigenvalues $l_j$ of $X_nX_n^\top$. Use $\sum l_j\leq nP^2$.
+\end{proof}
+The same equal-energy orthogonal designs attain the last bound.
+For $X_n=PI_D$ each of the $D^2$ entries contributes $\sigma^2/P^2$.
+If rank fails, the unbounded parameter in a null direction gives infinite
+risk. At zero noise and full rank recovery is exact. This Gaussian
+calculation does not assume that differencing noisy snapshots produces
+independent rate errors.
+
+\subsection*{What saturation hides}
+With finite thresholds observe $\dot x+\lambda x$ in the memoryless
+case. For one output row $v^\top$ the complete noiseless constraints are
+\[
+ \begin{array}{rll}
+ v^\top x_j=y_j-b_j &\text{if}& |y_j|<c,\\
+ v^\top x_j\geq c-b_j &\text{if}& y_j=c,\\
+ v^\top x_j\leq-c-b_j &\text{if}& y_j=-c .
+ \end{array}
+\]
+Here $b_j$ denotes the scalar offset in this row. An output outside
+$[-c,c]$ is inconsistent. The feasible set is exactly the intersection
+of these constraints with the parameter set, by taking inverse images.
+A singleton is necessary and sufficient for identification. Independent
+unsaturated equations spanning the row suffice. They are not necessary:
+at scalar input one, offsets $0,-2$ and outputs $1,-1$ with $c=1$
+give $v\geq1$ and $v\leq1$.
+
+Conversely every $v\geq1$ gives the same output at every scalar
+$x_j\geq1$ with zero offset and unit threshold. At $x=1/2$ the two
+choices $v=1,2$ predict $1/2,1$. The midpoint has optimal worst error
+$1/4$. This is the blind region exploited in Example~\ref{ex:scale}.
+
+If $a>0$ is known, the background can be set to zero, and the input
+state can be chosen freely, probes $p e_j$ with $0<p<\min_\ell c_\ell/a$
+keep every coordinate strictly inside its threshold. The linear results
+then apply to the pre-noise outputs. Fewer than $D$ deterministic
+adaptive probes cannot guarantee exact dense recovery. Follow the
+all-zero output record. A nonzero matrix of sufficiently small norm
+annihilating the span of the selected inputs produces the same record,
+step by step. If $a=0$ the matrix is already known. The ability to
+attach a source to one vertex does not imply free choice of all $D$
+coordinates.
+
+Known memory parameters, $z_s$ and a continuous record of $x$ determine
+\[
+ z(t)=e^{-\kappa(t-s)}z_s+
+ \kappa\int_s^t e^{-\kappa(t-v)}x(v)\,dv .
+\]
+The corresponding term can be subtracted from the measured rate.
+For a single unsaturated measurement with unknown memory and $\mu>0$,
+the replacements $A\mapsto A+\Delta$ and
+$z\mapsto z-\Delta x/\mu$ leave the rate unchanged whenever admissible.
+Even an identified block $A_{ij}=w_{ij}B_{ij}$ does not distinguish
+$(w_{ij},B_{ij})$ from $(cw_{ij},B_{ij}/c)$ for $c>0$ without a
+normalisation.
+
+\section{What happened between observations?}\label{sec:lag}
+
+\begin{prop}[Identical endpoints and different forced responses]\label{prop:lag}
+For any sampling interval $h>0$ and operator bound $a\geq2\pi/h$,
+two admissible linear systems agree on the entire unforced time-$h$
+map and disagree on the time-$h$ response to the same constant source.
+\end{prop}
+\begin{proof}
+On two coordinates set $\omega=2\pi/h$,
+$J=\left(\begin{smallmatrix}0&-1\\1&0\end{smallmatrix}\right)$,
+$A_1=0$ and $A_2=\omega J$. Take $b=0$, $\mu=0$ and $S=I$.
+Since $J^2=-I$, $e^{\omega Jt}=I\cos(\omega t)+J\sin(\omega t)$.
+Both unforced maps at $h$ equal $e^{-\lambda h}I$. At $h/2$ they
+are opposite, giving separation $2e^{-\lambda h/2}$ on a unit vector.
+
+Start at zero and attach a constant source $\varepsilon Cu=e_1$.
+Integrating the two matrix exponentials gives
+\[
+ x_1(h)=\frac{1-e^{-\lambda h}}{\lambda}e_1,\qquad
+ x_2(h)=\frac{1-e^{-\lambda h}}{\lambda^2+\omega^2}
+       \binom{\lambda}{\omega}.
+\]
+For the second integral use
+$(\lambda I-\omega J)^{-1}=(\lambda I+\omega J)/(\lambda^2+\omega^2)$.
+Subtracting and using $\omega^4/\lambda^2+\omega^2
+=\omega^2(\omega^2+\lambda^2)/\lambda^2$ gives
+\begin{equation}\label{eq:lag}
+ \norm{x_1(h)-x_2(h)}
+ =\frac{(1-e^{-\lambda h})\omega}{\lambda\sqrt{\lambda^2+\omega^2}}>0.
+\end{equation}
+\end{proof}
+
+One signal has gone round a complete circle between readings. The other
+has not moved round the circle at all. Both have decayed by the same
+amount. Now feed a signal in throughout the hour. The part that arrives
+halfway through has only half an hour left to rotate.
+
+Half of \eqref{eq:lag} is the exact two-system minimax error given
+only the common unforced map, by the triangle inequality and the
+midpoint. This obstruction persists with unlimited exact measurements
+at that lag. A frequency restriction can exclude this particular pair.
+If the time-$h$ linear map itself is all that is wanted,
+Theorem~\ref{thm:radius} applies to that map.
+
+Without a parametric class even learning an arbitrary Lipschitz map from
+finitely many samples fails. Choose an empty ball $B(q,r)$ disjoint
+from the samples and add $\alpha(r-\norm{x-q})_+ e_1$ to a candidate
+map. It agrees at the samples and changes by $\alpha r e_1$ at $q$.
+This last argument concerns unrestricted maps. It need not preserve
+the specific form of \eqref{eq:sys}.
+
+\section{Predicting the inserted signal}\label{sec:insert}
+
+\subsection*{When the structural model is available}
+Suppose the true and predicted lifted fields after insertion differ by
+at most $\eta$ on a common domain containing the compared trajectories.
+For initial error $E_0$, subtract the two integral equations and use
+Proposition~\ref{prop:flow}. The resulting inequality
+$E'\leq LE+\eta$ almost everywhere gives
+\begin{equation}\label{eq:perturb}
+ \norm{x(s+h)-\widehat x(s+h)}
+ \leq \norm{y(s+h)-\widehat y(s+h)}
+ \leq e^{Lh}E_0+\eta K_L(h),\qquad y=(x,z).
+\end{equation}
+The same reasoning with a variable error integrates it against
+$e^{L(h-v)}$. All comparisons here involve absolutely continuous
+norms on finite intervals, so multiplying by the integrating factor
+and integrating is valid across the finitely many switches.
+
+If $\sup_r\norm{A_r-\widehat A_r}\leq\eta_A$,
+$\norm{C-\widehat C}\leq\eta_C$ and $\sup_t\norm{u(t)}\leq U$,
+non-expansiveness on $K$ gives
+\[
+ \eta\leq R\eta_A+\varepsilon U\eta_C
+\]
+in the sense that the right side is a valid uniform field-error bound
+when all other parameters agree. With known attachment the common
+injected term cancels inside the comparison. With zero coupling there
+is no intervention effect. Comparing the true system to its own
+unforced version gives $\eta=\varepsilon U$ as a valid bound.
+
+For memoryless dynamics the norm derivative argument of
+Proposition~\ref{prop:memory} replaces $L$ in \eqref{eq:perturb} by
+$a-\lambda$. In particular, for equal starts,
+\begin{equation}\label{eq:gain}
+ \norm{x^\varepsilon(s+h)-x^0(s+h)}
+ \leq\varepsilon U K_{a-\lambda}(h).
+\end{equation}
+Equality holds for the scalar linear equation
+$\dot x=(a-\lambda)x+\varepsilon U$ from zero, by direct integration.
+For $a<\lambda$ the bound is at most $\varepsilon U/(\lambda-a)$
+uniformly in time. At $a=\lambda$ it grows linearly.
+
+\subsection*{A contraction estimate retaining the memory}
+For $\mu>0$ and $q=\lambda-a>0$ use
+$\norm{\Delta y}_*^2=\norm{\Delta x}^2+(\mu/\kappa)\norm{\Delta z}^2$.
+For identical fields the cross terms give
+\[
+ \tfrac12\frac{d}{dt}\norm{\Delta y}_*^2
+ \leq-q\norm{\Delta x}^2-\mu\norm{\Delta x-\Delta z}^2.
+\]
+Indeed the two memory contributions sum to
+$\mu\langle\Delta x-\Delta z,\Delta z-\Delta x\rangle$.
+In coordinates $(\Delta x,\sqrt{\mu/\kappa}\Delta z)$ the positive
+quadratic form on the right after sign reversal has scalar blocks
+\[
+ H=\begin{pmatrix}q+\mu&-\sqrt{\mu\kappa}\\
+                 -\sqrt{\mu\kappa}&\kappa\end{pmatrix},
+ \qquad
+ c_*=\frac{\tr H-\sqrt{(\tr H)^2-4q\kappa}}{2}>0 .
+\]
+Here $\det H=q\kappa$ and $c_*$ is the smaller eigenvalue. A perturbation
+of norm at most $\eta$ in the visible equation adds at most
+$\eta\norm{\Delta y}_*$ to the energy inequality. Integrating yields
+\[
+ \norm{\Delta y(s+h)}_*\leq e^{-c_*h}\norm{\Delta y(s)}_*
+                    +\eta(1-e^{-c_*h})/c_* .
+\]
+For $q=\mu=\kappa=1$, $c_*=(3-\sqrt5)/2$ agrees with the slow decay
+in Example~\ref{ex:hist}. For $\mu=0$ use the visible estimate directly.
+
+\subsection*{What if I only learned the old field?}
+Consider the memoryless case. Suppose $\norm{\widehat f^0-f^0}\leq
+\eta_0$ uniformly on the comparison domain. A tempting prediction
+adds $w=\varepsilon Cu$ to $\widehat f^0$ after the fact. In each
+coordinate $S(v+w)-S(v)$ lies between $0$ and $w$ in whichever
+order those endpoints occur. Hence
+\[
+ \norm{S(v+w)-S(v)-w}\leq\norm w.
+\]
+For equal initial states the error of this particular prediction is
+bounded by
+\begin{equation}\label{eq:super}
+ (\eta_0+\varepsilon U)K_{a-\lambda}(h).
+\end{equation}
+Both trajectories must remain in the domain of the field estimate.
+
+\begin{ex}[The entire separate response can disappear]
+Take $\lambda=1$, $A=0$, $b=1$, clipping level one, zero initial
+signal and constant input $0<\varepsilon\leq1$. The background produces
+$1-e^{-t}$. The input alone produces $\varepsilon(1-e^{-t})$.
+Together they give $S(1+\varepsilon)(1-e^{-t})=1-e^{-t}$.
+Adding the separate responses incurs error $\varepsilon(1-e^{-t})$,
+attaining \eqref{eq:super} with $\eta_0=a=0$ and $U=1$.
+At $\varepsilon=1/2$ and $t=\log2$ the predicted value is $3/4$
+and the actual value is $1/2$.
+\end{ex}
+
+This example tests a particular rule for combining signals.
+Example~\ref{ex:scale} and Proposition~\ref{prop:lag} go further.
+They give errors that no choice of predictor can avoid on the stated
+observations. A bound on the error of an unforced endpoint map cannot
+simply be substituted for the field error in \eqref{eq:perturb}.
+
+\section{Where this leaves the original idea}
+
+I had initially wondered whether I was describing a problem in graph
+signal processing. Sandryhaila and Moura \cite[Thm.~1]{shift} identify
+linear shift-invariant filters with polynomials in the shift when its
+minimal and characteristic polynomials agree. Independent blocks and
+clipping need not commute with a common shift. The stability result of
+Hafiene, Fadili and Elmoataz \cite[Thm.~4.1]{nonlocal} concerns a
+nonlocal $p$-Laplacian with symmetric bounded kernels, $1<p<\infty$
+and bounded data. My directed blocks have no such difference structure.
+
+Other uses of network structure answer different questions. For generic
+admissible $C^k$ coupled-cell fields, $k\geq1$, synchrony over an open
+interval is balanced \cite[Thm.~2.17]{cell}. For finite Hilbert
+complexes the kernel of the Hodge Laplacian represents cohomology
+\cite[Thm.~3.1]{sheaf}. Neither conclusion says how an unobserved
+input enters a saturated vertex.
+
+For the forward problem, even the delay equations considered in
+\cite[Thms.~2.14--2.15]{delay} have existence, uniqueness and continuous
+dependence under the stated Lipschitz Carath\'eodory and continuity
+conditions. Here one auxiliary vector suffices. The exact closure
+criterion is classical \cite[Prop.~1]{lump}. Zhu, Dominy and Venturi
+\cite[Thm.~3.1]{mz} bound a projected memory integral under exponential
+semigroup bounds. The explicit kernel here lets us calculate the error
+directly.
+
+The distinction between informative and uninformative trajectories
+is well established in network reconstruction \cite[Eq.~(6)]{angulo}.
+For a linear system with distinct eigenvalues, the single-trajectory
+criterion in \cite[Thm.~2.4]{qiu} excludes initial states in proper
+invariant subspaces. In the transfer networks of \cite[Thm.~5.2]{hend},
+with excitation at all nodes and partial measurements, an outgoing
+edge is generically identifiable precisely when removing its target
+from the candidate out-neighbours lowers the maximum vertex-disjoint
+path count to the measured nodes by one. Those experiments supply
+different information from freely chosen state measurements.
+
+The Gramian bound in \cite[Thm.~2.1]{sim} concerns a marginally stable
+linear trajectory with independent Gaussian innovations. Theorem~4
+of \cite{optimal} treats optimal recovery of linear functionals under
+bounded observation errors and a subspace approximation constraint.
+Our direct matrix observations permit the short matching bounds above.
+The positive lower derivative condition of \cite[Def.~3.1 and
+Thm.~4.1]{oymak} fails on the flat portions of a clipping function.
+
+Finally the differentiable flow representation of
+\cite[Thm.~1.1]{ag} requires continuous state derivatives. Here the
+elementary integrating factor argument suffices even at a corner,
+as in the comparison and contraction results of
+\cite[Lemma~11 and Thm.~37]{dav}.
+
+\subsection*{Would I carry this on?}
+No. I think the most useful part of the exercise was finding out what
+I had asked $\Psi$ to do. I could give it the exact answer for every
+initial signal, at every hourly reading, and still get the effect of a
+new agent wrong. I had left out what happened during the hour.
+
+If I specify how the new signal enters and give myself enough independent
+measurements to learn the rate equations, I can answer the question and
+put an error bound on the answer. The arguments are familiar ones from
+system identification and differential equations. I would leave the
+July 2024 proposal here. That is a decision about this formulation.
+It says nothing about whether every problem involving signals on a
+network has been solved.
+
+\clearpage
+\begin{thebibliography}{99}
+\bibitem{angulo} M. T. Angulo, J. A. Moreno, G. Lippner, A.-L. Barab\'asi
+and Y.-Y. Liu, \emph{Fundamental limitations of network reconstruction},
+2015, \arx{1508.03559}.
+\bibitem{dav} A. Davydov, S. Jafarpour and F. Bullo, \emph{Non-Euclidean
+contraction theory for robust nonlinear stability}, 2021, \arx{2103.12263}.
+\bibitem{optimal} M. Ettehad and S. Foucart, \emph{Instances of computational
+optimal recovery: Dealing with observation errors}, 2020, \arx{2004.00192}.
+\bibitem{nonlocal} Y. Hafiene, J. Fadili and A. Elmoataz, \emph{Nonlocal
+$p$-Laplacian evolution problems on graphs}, 2016, \arx{1612.07156}.
+\bibitem{sheaf} J. Hansen and R. Ghrist, \emph{Toward a spectral theory of
+cellular sheaves}, 2018, \arx{1808.01513}.
+\bibitem{hend} J. M. Hendrickx, M. Gevers and A. S. Bazanella,
+\emph{Identifiability of dynamical networks with partial node measurements},
+2018, \arx{1803.05885}.
+\bibitem{lump} L. Horstmeyer and F. M. Atay, \emph{Characterization of exact
+lumpability for vector fields on smooth manifolds}, Differential Geometry
+and its Applications \textbf{48} (2016), 46--60, \arx{1607.01237}.
+\bibitem{ag} A. Jentzen, F. Lindner and P. Pu\v{s}nik, \emph{On the
+Alekseev--Gr\"obner formula in Banach spaces}, 2018, \arx{1810.10030}.
+\bibitem{cell} R. Joly and M. Percie du Sert, \emph{Generic balanced
+synchrony patterns in network dynamics}, 2025, rev.\ 2026, \arx{2510.08187v3}.
+\bibitem{delay} I. P. Longo, S. Novo and R. Obaya, \emph{Monotone
+skew-product semiflows for Carath\'eodory differential equations and
+applications}, 2020, \arx{2007.13173}.
+\bibitem{oymak} Samet Oymak, \emph{Stochastic gradient descent learns state
+equations with nonlinear activations}, 2018, \arx{1809.03019}.
+\bibitem{qiu} X. Qiu, T. Xu, B. Soltanalizadeh and H. Wu,
+\emph{Identifiability analysis of linear ordinary differential equation
+systems with a single trajectory}, 2021, \arx{2103.05660}.
+\bibitem{shift} A. Sandryhaila and J. M. F. Moura, \emph{Discrete signal
+processing on graphs}, 2012, \arx{1210.4752}.
+\bibitem{draft} A. J. Sheppard, \href{https://github.com/AdamJamesSheppard/Network-Information-Flow-Dynamics/blob/main/General\%20Models\%20exploration.pdf}{\emph{A framework for learning how information changes
+under diffusion in networks}}, working draft, 22 July 2024.
+\bibitem{sim} M. Simchowitz, H. Mania, S. Tu, M. I. Jordan and B. Recht,
+\emph{Learning without mixing: Towards a sharp analysis of linear system
+identification}, COLT 2018, \arx{1802.08334}.
+\bibitem{mz} Y. Zhu, J. M. Dominy and D. Venturi, \emph{On the estimation
+of the Mori--Zwanzig memory integral}, 2017, \arx{1708.02235}.
+\end{thebibliography}
+\end{document}
